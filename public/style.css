@@ -66,6 +66,14 @@ input::placeholder { color: #9b9488; }
 .btn.primary { width: 100%; background: var(--ink); color: white; margin-top: 12px; display: flex; justify-content: space-between; align-items: center; }
 .btn.primary:hover { box-shadow: 4px 4px 0 var(--orange); }
 .btn.primary span { color: var(--orange); font-size: 19px; }
+.btn.ai { width: 100%; margin-top: 9px; color: var(--ink); background: transparent; border: 1px solid var(--ink); display: flex; align-items: center; justify-content: space-between; }
+.btn.ai:hover { background: var(--paper-dark); box-shadow: 3px 3px 0 var(--teal); }
+.btn.ai span { color: var(--teal); font-size: 10px; letter-spacing: .12em; }
+.ai-difficulty { display: grid; grid-template-columns: 1fr repeat(3, auto); align-items: center; gap: 4px; margin-top: 10px; }
+.ai-difficulty > span { font-size: 8px; font-weight: 700; letter-spacing: .16em; color: #8c8478; }
+.ai-difficulty button { border: 1px solid var(--line); background: transparent; color: #756e64; padding: 7px 9px; font: 600 9px "DM Sans", sans-serif; cursor: pointer; transition: .16s; }
+.ai-difficulty button:hover { border-color: var(--ink); }
+.ai-difficulty button.active { background: var(--teal); border-color: var(--teal); color: white; }
 .btn.secondary { background: transparent; border: 1px solid var(--ink); white-space: nowrap; }
 .divider { display: flex; align-items: center; gap: 12px; margin: 24px 0; color: #928a7d; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
@@ -75,10 +83,11 @@ input::placeholder { color: #9b9488; }
 
 .game { padding: 0 clamp(24px, 5vw, 74px) 50px; }
 .game-topbar { min-height: 74px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.text-btn, .room-chip button { border: 0; background: none; color: inherit; cursor: pointer; font: 600 11px "DM Sans"; }
-.room-chip { font-size: 9px; letter-spacing: .15em; color: #867e72; }
-.room-chip strong { font-size: 12px; color: var(--ink); letter-spacing: .2em; margin-left: 8px; }
-.room-chip button { font-size: 15px; margin-left: 5px; }
+.text-btn { border: 0; background: none; color: inherit; cursor: pointer; font: 600 11px "DM Sans"; }
+.room-chip { display: flex; align-items: center; gap: 9px; font-size: 9px; letter-spacing: .15em; color: #867e72; }
+.room-chip strong { font-size: 13px; color: var(--ink); letter-spacing: .2em; }
+.room-chip button { min-height: 32px; padding: 0 11px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; font: 700 9px "DM Sans"; letter-spacing: .08em; text-transform: uppercase; transition: .16s; }
+.room-chip button:hover, .room-chip button.copied { background: var(--ink); color: white; }
 .game-layout { min-height: calc(100vh - 210px); display: grid; grid-template-columns: minmax(270px, 390px) minmax(360px, 570px); justify-content: center; align-items: center; gap: clamp(50px, 9vw, 140px); padding-top: 38px; }
 .game-info h2 { font-size: clamp(48px, 5vw, 67px); }
 .game-info > p { margin: 22px 0 36px; max-width: 320px; color: #756e64; line-height: 1.6; font-size: 13px; }
@@ -101,6 +110,8 @@ input::placeholder { color: #9b9488; }
 .cell:disabled { cursor: default; }
 .cell.x { color: var(--orange); }
 .cell.o { color: var(--teal); }
+.cell.oldest:not(.win) { opacity: .56; }
+.cell.oldest:not(.win)::after { content: "OLDEST"; position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font: 700 7px "DM Sans", sans-serif; letter-spacing: .16em; color: var(--ink); }
 .cell.pop { animation: pop .28s cubic-bezier(.2,.9,.35,1.4); }
 .cell.win { background: var(--ink); color: var(--paper); }
 @keyframes pop { from { transform: scale(.5); opacity: 0; } }

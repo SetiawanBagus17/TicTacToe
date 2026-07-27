@@ -54,6 +54,7 @@ function newRoom(code) {
   return {
     code,
     board: Array(9).fill(null),
+    moveHistory: { X: [], O: [] },
     players: [],
     spectators: new Set(),
     turn: 'X',
@@ -77,7 +78,11 @@ function publicState(room) {
     winningLine: room.winningLine,
     draw: room.draw,
     round: room.round,
-    scores: room.scores
+    scores: room.scores,
+    oldestMarks: {
+      X: room.moveHistory.X.length === 3 ? room.moveHistory.X[0] : null,
+      O: room.moveHistory.O.length === 3 ? room.moveHistory.O[0] : null
+    }
   };
 }
 
@@ -101,8 +106,82 @@ function findWinner(board) {
   return null;
 }
 
+function applyMove(room, index, symbol) {
+  const history = room.moveHistory[symbol];
+  if (history.length === 3) {
+    const oldestIndex = history.shift();
+    room.board[oldestIndex] = null;
+  }
+  room.board[index] = symbol;
+  history.push(index);
+  const result = findWinner(room.board);
+  if (result) {
+    room.winner = result.symbol;
+    room.winningLine = result.line;
+    room.scores[result.symbol] += 1;
+  } else {
+    room.turn = room.turn === 'X' ? 'O' : 'X';
+  }
+}
+
+function simulateMove(board, history, index, symbol) {
+  const nextBoard = [...board];
+  const nextHistory = [...history];
+  if (nextHistory.length === 3) nextBoard[nextHistory.shift()] = null;
+  nextBoard[index] = symbol;
+  nextHistory.push(index);
+  return { board: nextBoard, history: nextHistory };
+}
+
+function bestAiMove(room) {
+  const available = room.board.map((value, index) => value ? null : index).filter(index => index !== null);
+  const randomMove = () => available[Math.floor(Math.random() * available.length)];
+
+  for (const index of available) {
+    const next = simulateMove(room.board, room.moveHistory.O, index, 'O');
+    if (findWinner(next.board)?.symbol === 'O') return index;
+  }
+
+  if (room.aiDifficulty === 'easy') return randomMove();
+
+  const immediateThreat = available.find(index => {
+    const next = simulateMove(room.board, room.moveHistory.X, index, 'X');
+    return findWinner(next.board)?.symbol === 'X';
+  });
+
+  if (room.aiDifficulty === 'medium') {
+    if (immediateThreat !== undefined && Math.random() < 0.8) return immediateThreat;
+    return Math.random() < 0.55 ? randomMove() : [4, 0, 2, 6, 8, 1, 3, 5, 7].find(index => available.includes(index));
+  }
+
+  const safeMoves = available.filter(index => {
+    const afterAi = simulateMove(room.board, room.moveHistory.O, index, 'O');
+    const replies = afterAi.board.map((value, reply) => value ? null : reply).filter(reply => reply !== null);
+    return !replies.some(reply => {
+      const afterHuman = simulateMove(afterAi.board, room.moveHistory.X, reply, 'X');
+      return findWinner(afterHuman.board)?.symbol === 'X';
+    });
+  });
+
+  const choices = safeMoves.length ? safeMoves : available;
+  const preference = [4, 0, 2, 6, 8, 1, 3, 5, 7];
+  return preference.find(index => choices.includes(index));
+}
+
+function scheduleAiMove(room) {
+  const ai = room.players.find(player => player.isAi);
+  if (!ai || room.turn !== ai.symbol || room.winner || room.draw) return;
+  setTimeout(() => {
+    if (!rooms.has(room.code) || room.turn !== ai.symbol || room.winner || room.draw) return;
+    const index = bestAiMove(room);
+    if (Number.isInteger(index)) applyMove(room, index, ai.symbol);
+    broadcast(room);
+  }, 550);
+}
+
 function resetRound(room) {
   room.board = Array(9).fill(null);
+  room.moveHistory = { X: [], O: [] };
   room.winner = null;
   room.winningLine = [];
   room.draw = false;
@@ -139,7 +218,7 @@ async function handleApi(req, res, url) {
         const player = room.players.find(p => p.id === id);
         if (player && !clients.has(id)) {
           player.connected = false;
-          if (!room.players.some(p => p.connected)) room.emptySince = Date.now();
+          if (!room.players.some(p => p.connected && !p.isAi)) room.emptySince = Date.now();
           broadcast(room);
           break;
         }
@@ -161,7 +240,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, publicState(room));
   }
 
-  const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]+)\/(join|move|rematch|leave)$/);
+  const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]+)\/(join|ai|move|rematch|leave)$/);
   if (!match) return sendJson(res, 404, { error: 'Not found' });
   const [, code, action] = match;
   const room = rooms.get(code);
@@ -180,6 +259,16 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, publicState(room));
   }
 
+  if (action === 'ai') {
+    if (!room.players.some(player => player.id === body.id)) return sendJson(res, 403, { error: 'You are not a player in this room.' });
+    if (room.players.length >= 2) return sendJson(res, 409, { error: 'This room already has an opponent.' });
+    room.aiDifficulty = ['easy', 'medium', 'hard'].includes(body.difficulty) ? body.difficulty : 'medium';
+    const difficultyName = room.aiDifficulty[0].toUpperCase() + room.aiDifficulty.slice(1);
+    room.players.push({ id: `ai:${code}`, name: `Gridline AI - ${difficultyName}`, symbol: 'O', connected: true, isAi: true });
+    broadcast(room);
+    return sendJson(res, 200, publicState(room));
+  }
+
   const player = room.players.find(p => p.id === body.id);
   if (!player) return sendJson(res, 403, { error: 'You are not a player in this room.' });
 
@@ -189,34 +278,29 @@ async function handleApi(req, res, url) {
     if (room.winner || room.draw) return sendJson(res, 409, { error: 'This round is over.' });
     if (player.symbol !== room.turn) return sendJson(res, 409, { error: 'It is not your turn.' });
     if (!Number.isInteger(index) || index < 0 || index > 8 || room.board[index]) return sendJson(res, 400, { error: 'That square is unavailable.' });
-    room.board[index] = player.symbol;
-    const result = findWinner(room.board);
-    if (result) {
-      room.winner = result.symbol;
-      room.winningLine = result.line;
-      room.scores[result.symbol] += 1;
-    } else if (room.board.every(Boolean)) {
-      room.draw = true;
-    } else {
-      room.turn = room.turn === 'X' ? 'O' : 'X';
-    }
+    applyMove(room, index, player.symbol);
     broadcast(room);
-    return sendJson(res, 200, publicState(room));
+    sendJson(res, 200, publicState(room));
+    scheduleAiMove(room);
+    return;
   }
 
   if (action === 'rematch') {
     if (!room.winner && !room.draw) return sendJson(res, 409, { error: 'Finish this round first.' });
     resetRound(room);
     broadcast(room);
-    return sendJson(res, 200, publicState(room));
+    sendJson(res, 200, publicState(room));
+    scheduleAiMove(room);
+    return;
   }
 
   if (action === 'leave') {
     room.players = room.players.filter(p => p.id !== body.id);
-    if (!room.players.length) rooms.delete(code);
+    if (!room.players.length || room.players.every(p => p.isAi)) rooms.delete(code);
     else {
       room.players.forEach((p, i) => p.symbol = i === 0 ? 'X' : 'O');
       room.board = Array(9).fill(null);
+      room.moveHistory = { X: [], O: [] };
       room.turn = 'X';
       room.winner = null;
       room.draw = false;
@@ -233,7 +317,10 @@ function serveStatic(req, res, url) {
   if (!file.startsWith(PUBLIC_DIR)) return sendJson(res, 403, { error: 'Forbidden' });
   fs.readFile(file, (error, content) => {
     if (error) return sendJson(res, 404, { error: 'Not found' });
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': 'no-cache'
+    });
     res.end(content);
   });
 }

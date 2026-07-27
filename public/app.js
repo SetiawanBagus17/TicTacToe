@@ -1,4 +1,18 @@
 const $ = selector => document.querySelector(selector);
+const roomChip = $('.room-chip');
+const roomLabel = document.createElement('span');
+roomLabel.textContent = 'ROOM';
+const roomCodeDisplay = document.createElement('strong');
+roomCodeDisplay.id = 'display-code';
+roomCodeDisplay.textContent = '-----';
+const copyCodeButton = document.createElement('button');
+copyCodeButton.id = 'copy-btn';
+copyCodeButton.type = 'button';
+copyCodeButton.textContent = 'Copy code';
+copyCodeButton.title = 'Copy room code';
+copyCodeButton.setAttribute('aria-label', 'Copy room code');
+roomChip.replaceChildren(roomLabel, roomCodeDisplay, copyCodeButton);
+
 const playerId = localStorage.getItem('gridline-player-id') || crypto.randomUUID();
 localStorage.setItem('gridline-player-id', playerId);
 
@@ -6,11 +20,12 @@ let state = null;
 let roomCode = null;
 let myName = localStorage.getItem('gridline-player-name') || '';
 let previousBoard = Array(9).fill(null);
+let aiDifficulty = 'medium';
 let toastTimer;
 
 const els = {
   lobby: $('#lobby'), game: $('#game'), name: $('#player-name'), code: $('#room-code'),
-  create: $('#create-btn'), join: $('#join-btn'), leave: $('#leave-btn'), copy: $('#copy-btn'),
+  create: $('#create-btn'), ai: $('#ai-btn'), join: $('#join-btn'), leave: $('#leave-btn'), copy: $('#copy-btn'),
   displayCode: $('#display-code'), board: $('#board'), round: $('#round-number'),
   heading: $('#status-heading'), detail: $('#status-detail'), rematch: $('#rematch-btn'), toast: $('#toast')
 };
@@ -71,6 +86,18 @@ async function createRoom() {
   finally { setBusy(els.create, false); }
 }
 
+async function playAi() {
+  const name = getName();
+  if (!name) return;
+  setBusy(els.ai, true);
+  try {
+    const created = await api('/api/rooms', { id: playerId, name });
+    state = await api(`/api/rooms/${created.code}/ai`, { id: playerId, difficulty: aiDifficulty });
+    enterRoom(created.code);
+  } catch (error) { showToast(error.message); }
+  finally { setBusy(els.ai, false); }
+}
+
 async function joinRoom() {
   const name = getName();
   if (!name) return;
@@ -112,6 +139,7 @@ function render() {
     cell.textContent = value === 'X' ? '×' : value === 'O' ? '○' : '';
     cell.className = `cell ${value ? value.toLowerCase() : ''}`;
     if (value && !previousBoard[index]) cell.classList.add('pop');
+    if (value && state.oldestMarks?.[value] === index) cell.classList.add('oldest');
     if (state.winningLine.includes(index)) cell.classList.add('win');
     cell.disabled = !me || state.players.length < 2 || gameOver || me.symbol !== state.turn || Boolean(value);
   });
@@ -177,12 +205,44 @@ function escapeHtml(value) {
 }
 
 els.create.addEventListener('click', createRoom);
+els.ai.addEventListener('click', playAi);
+document.querySelectorAll('[data-difficulty]').forEach(button => {
+  button.addEventListener('click', () => {
+    aiDifficulty = button.dataset.difficulty;
+    document.querySelectorAll('[data-difficulty]').forEach(option => {
+      const selected = option === button;
+      option.classList.toggle('active', selected);
+      option.setAttribute('aria-pressed', String(selected));
+    });
+  });
+});
 els.join.addEventListener('click', joinRoom);
 els.leave.addEventListener('click', leaveRoom);
 els.rematch.addEventListener('click', rematch);
 els.copy.addEventListener('click', async () => {
-  await navigator.clipboard.writeText(roomCode);
-  showToast('Room code copied');
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(roomCode);
+    } else {
+      const input = document.createElement('textarea');
+      input.value = roomCode;
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      input.remove();
+    }
+    els.copy.textContent = 'Copied!';
+    els.copy.classList.add('copied');
+    showToast(`Room code ${roomCode} copied`);
+    setTimeout(() => {
+      els.copy.textContent = 'Copy code';
+      els.copy.classList.remove('copied');
+    }, 1800);
+  } catch {
+    showToast(`Copy this code: ${roomCode}`);
+  }
 });
 els.code.addEventListener('input', () => els.code.value = els.code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
 els.code.addEventListener('keydown', event => { if (event.key === 'Enter') joinRoom(); });

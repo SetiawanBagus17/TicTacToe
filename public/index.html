@@ -30,6 +30,13 @@
         <label for="player-name">YOUR NAME</label>
         <input id="player-name" maxlength="18" autocomplete="nickname" placeholder="What should we call you?">
         <button id="create-btn" class="btn primary">Create a room <span>↗</span></button>
+        <button id="ai-btn" class="btn ai">Play vs AI <span>AI</span></button>
+        <div class="ai-difficulty" role="group" aria-label="AI difficulty">
+          <span>DIFFICULTY</span>
+          <button type="button" data-difficulty="easy">Easy</button>
+          <button type="button" class="active" data-difficulty="medium">Medium</button>
+          <button type="button" data-difficulty="hard">Hard</button>
+        </div>
         <div class="divider"><span>or join a friend</span></div>
         <div class="join-row">
           <input id="room-code" maxlength="5" autocomplete="off" placeholder="ROOM CODE" aria-label="Room code">
@@ -74,6 +81,6 @@
   </main>
 
   <div id="toast" class="toast" role="status"></div>
-  <script src="/app.js"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>
