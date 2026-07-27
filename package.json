@@ -1,8 +1,8 @@
 {
-  "name": "realtime-tic-tac-toe",
+  "name": "gridline-classic-games",
   "version": "1.0.0",
   "private": true,
-  "description": "A real-time two-player Tic-Tac-Toe game",
+  "description": "Real-time multiplayer classic games with AI opponents",
   "scripts": {
     "start": "node server.js"
   },

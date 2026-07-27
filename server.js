@@ -2,6 +2,35 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const connectFour = require('./games/connectFour');
+const gomoku = require('./games/gomoku');
+const battleship = require('./games/battleship');
+const checkers = require('./games/checkers');
+const chess = require('./games/chess');
+
+const gameModules = new Map([
+  [connectFour.id, connectFour],
+  [gomoku.id, gomoku],
+  [battleship.id, battleship],
+  [checkers.id, checkers],
+  [chess.id, chess]
+]);
+
+function gameModuleFor(gameType) {
+  return gameModules.get(gameType) || null;
+}
+
+function createGameFields(gameType) {
+  const game = gameModuleFor(gameType);
+  return game ? game.createFields() : {
+    board: Array(9).fill(null),
+    moveHistory: { X: [], O: [] },
+    turn: 'X',
+    winner: null,
+    winningLine: [],
+    draw: false
+  };
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -50,27 +79,33 @@ function cleanName(value) {
   return name || 'Player';
 }
 
-function newRoom(code) {
+function newRoom(code, requestedGameType) {
+  const gameType = gameModuleFor(requestedGameType) ? requestedGameType : 'tic-tac-toe';
+  const gameFields = createGameFields(gameType);
   return {
     code,
-    board: Array(9).fill(null),
-    moveHistory: { X: [], O: [] },
+    gameType,
+    ...gameFields,
     players: [],
     spectators: new Set(),
-    turn: 'X',
-    winner: null,
-    winningLine: [],
-    draw: false,
     round: 1,
     scores: { X: 0, O: 0 },
+    lastMove: null,
     createdAt: Date.now(),
     emptySince: null
   };
 }
 
-function publicState(room) {
+function publicState(room, viewerId = null) {
+  const game = gameModuleFor(room.gameType);
+  const gameState = game?.publicState ? game.publicState(room, viewerId) : {};
   return {
     code: room.code,
+    gameType: room.gameType,
+    gameName: game?.name || 'Tic-Tac-Toe',
+    rows: game?.rows || 3,
+    cols: game?.cols || 3,
+    connectLength: game ? game.connectLength : 3,
     board: room.board,
     players: room.players.map(p => ({ id: p.id, name: p.name, symbol: p.symbol, connected: p.connected })),
     turn: room.turn,
@@ -79,10 +114,12 @@ function publicState(room) {
     draw: room.draw,
     round: room.round,
     scores: room.scores,
-    oldestMarks: {
+    lastMove: room.lastMove,
+    oldestMarks: game ? { X: null, O: null } : {
       X: room.moveHistory.X.length === 3 ? room.moveHistory.X[0] : null,
       O: room.moveHistory.O.length === 3 ? room.moveHistory.O[0] : null
-    }
+    },
+    ...gameState
   };
 }
 
@@ -92,9 +129,8 @@ function push(res, event, data) {
 }
 
 function broadcast(room) {
-  const state = publicState(room);
-  room.players.forEach(player => push(clients.get(player.id), 'state', state));
-  room.spectators.forEach(id => push(clients.get(id), 'state', state));
+  room.players.forEach(player => push(clients.get(player.id), 'state', publicState(room, player.id)));
+  room.spectators.forEach(id => push(clients.get(id), 'state', publicState(room, id)));
 }
 
 function findWinner(board) {
@@ -106,7 +142,33 @@ function findWinner(board) {
   return null;
 }
 
+function recordLastMove(room, requestedMove, symbol, previousBoard) {
+  const changed = room.board
+    .map((value, position) => value !== previousBoard[position] ? position : null)
+    .filter(position => position !== null);
+  const from = Number.isInteger(requestedMove?.from) ? requestedMove.from : null;
+  let to = Number.isInteger(requestedMove?.to) ? requestedMove.to : requestedMove;
+  if (room.gameType === 'connect-four') {
+    to = changed.find(position => !previousBoard[position] && room.board[position] === symbol);
+  }
+  room.lastMove = {
+    from,
+    to: Number.isInteger(to) ? to : null,
+    symbol,
+    changed,
+    sequence: (room.lastMove?.sequence || 0) + 1
+  };
+}
+
 function applyMove(room, index, symbol) {
+  const previousBoard = [...room.board];
+  const game = gameModuleFor(room.gameType);
+  if (game) {
+    game.applyMove(room, index, symbol);
+    recordLastMove(room, index, symbol, previousBoard);
+    if (room.winner) room.scores[room.winner] += 1;
+    return;
+  }
   const history = room.moveHistory[symbol];
   if (history.length === 3) {
     const oldestIndex = history.shift();
@@ -122,6 +184,7 @@ function applyMove(room, index, symbol) {
   } else {
     room.turn = room.turn === 'X' ? 'O' : 'X';
   }
+  recordLastMove(room, index, symbol, previousBoard);
 }
 
 function simulateMove(board, history, index, symbol) {
@@ -134,6 +197,8 @@ function simulateMove(board, history, index, symbol) {
 }
 
 function bestAiMove(room) {
+  const game = gameModuleFor(room.gameType);
+  if (game) return game.chooseAiMove(room);
   const available = room.board.map((value, index) => value ? null : index).filter(index => index !== null);
   const randomMove = () => available[Math.floor(Math.random() * available.length)];
 
@@ -173,20 +238,20 @@ function scheduleAiMove(room) {
   if (!ai || room.turn !== ai.symbol || room.winner || room.draw) return;
   setTimeout(() => {
     if (!rooms.has(room.code) || room.turn !== ai.symbol || room.winner || room.draw) return;
-    const index = bestAiMove(room);
-    if (Number.isInteger(index)) applyMove(room, index, ai.symbol);
+    const move = bestAiMove(room);
+    const validMove = Number.isInteger(move)
+      || (move && Number.isInteger(move.from) && Number.isInteger(move.to));
+    if (validMove) applyMove(room, move, ai.symbol);
     broadcast(room);
+    if (room.turn === ai.symbol && !room.winner && !room.draw) scheduleAiMove(room);
   }, 550);
 }
 
 function resetRound(room) {
-  room.board = Array(9).fill(null);
-  room.moveHistory = { X: [], O: [] };
-  room.winner = null;
-  room.winningLine = [];
-  room.draw = false;
   room.round += 1;
-  room.turn = room.round % 2 === 0 ? 'O' : 'X';
+  const startingSymbol = room.round % 2 === 0 ? 'O' : 'X';
+  const fields = createGameFields(room.gameType);
+  Object.assign(room, fields, { turn: startingSymbol, lastMove: null });
 }
 
 async function handleApi(req, res, url) {
@@ -233,11 +298,11 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && url.pathname === '/api/rooms') {
     const code = makeCode();
-    const room = newRoom(code);
+    const room = newRoom(code, body.gameType);
     room.players.push({ id: body.id, name: cleanName(body.name), symbol: 'X', connected: clients.has(body.id) });
     rooms.set(code, room);
     broadcast(room);
-    return sendJson(res, 201, publicState(room));
+    return sendJson(res, 201, publicState(room, body.id));
   }
 
   const match = url.pathname.match(/^\/api\/rooms\/([A-Z0-9]+)\/(join|ai|move|rematch|leave)$/);
@@ -256,7 +321,7 @@ async function handleApi(req, res, url) {
       existing.connected = clients.has(body.id);
     }
     broadcast(room);
-    return sendJson(res, 200, publicState(room));
+    return sendJson(res, 200, publicState(room, body.id));
   }
 
   if (action === 'ai') {
@@ -266,7 +331,7 @@ async function handleApi(req, res, url) {
     const difficultyName = room.aiDifficulty[0].toUpperCase() + room.aiDifficulty.slice(1);
     room.players.push({ id: `ai:${code}`, name: `Gridline AI - ${difficultyName}`, symbol: 'O', connected: true, isAi: true });
     broadcast(room);
-    return sendJson(res, 200, publicState(room));
+    return sendJson(res, 200, publicState(room, body.id));
   }
 
   const player = room.players.find(p => p.id === body.id);
@@ -274,13 +339,20 @@ async function handleApi(req, res, url) {
 
   if (action === 'move') {
     const index = Number(body.index);
+    const requestedMove = body.from === undefined
+      ? index
+      : { from: Number(body.from), to: index };
     if (room.players.length < 2) return sendJson(res, 409, { error: 'Wait for another player to join.' });
     if (room.winner || room.draw) return sendJson(res, 409, { error: 'This round is over.' });
     if (player.symbol !== room.turn) return sendJson(res, 409, { error: 'It is not your turn.' });
-    if (!Number.isInteger(index) || index < 0 || index > 8 || room.board[index]) return sendJson(res, 400, { error: 'That square is unavailable.' });
-    applyMove(room, index, player.symbol);
+    const game = gameModuleFor(room.gameType);
+    const validMove = game
+      ? game.isValidMove(room, requestedMove)
+      : Number.isInteger(index) && index >= 0 && index < 9 && !room.board[index];
+    if (!validMove) return sendJson(res, 400, { error: 'That move is unavailable.' });
+    applyMove(room, requestedMove, player.symbol);
     broadcast(room);
-    sendJson(res, 200, publicState(room));
+    sendJson(res, 200, publicState(room, body.id));
     scheduleAiMove(room);
     return;
   }
@@ -289,7 +361,7 @@ async function handleApi(req, res, url) {
     if (!room.winner && !room.draw) return sendJson(res, 409, { error: 'Finish this round first.' });
     resetRound(room);
     broadcast(room);
-    sendJson(res, 200, publicState(room));
+    sendJson(res, 200, publicState(room, body.id));
     scheduleAiMove(room);
     return;
   }
@@ -299,12 +371,9 @@ async function handleApi(req, res, url) {
     if (!room.players.length || room.players.every(p => p.isAi)) rooms.delete(code);
     else {
       room.players.forEach((p, i) => p.symbol = i === 0 ? 'X' : 'O');
-      room.board = Array(9).fill(null);
-      room.moveHistory = { X: [], O: [] };
-      room.turn = 'X';
-      room.winner = null;
-      room.draw = false;
-      room.winningLine = [];
+      const fields = createGameFields(room.gameType);
+      Object.assign(room, fields);
+      room.lastMove = null;
       broadcast(room);
     }
     return sendJson(res, 200, { ok: true });
@@ -337,4 +406,4 @@ setInterval(() => {
   for (const [code, room] of rooms) if (room.emptySince && room.emptySince < cutoff) rooms.delete(code);
 }, 10 * 60 * 1000).unref();
 
-server.listen(PORT, '0.0.0.0', () => console.log(`Tic-Tac-Toe is live at http://localhost:${PORT}`));
+server.listen(PORT, '0.0.0.0', () => console.log(`Gridline is live at http://localhost:${PORT}`));

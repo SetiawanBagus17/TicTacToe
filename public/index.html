@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#12100e">
-  <title>Gridline — Real-time Tic-Tac-Toe</title>
+  <title>Gridline — Real-time Classic Games</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
   <div class="grain"></div>
@@ -22,11 +22,22 @@
 
   <main>
     <section id="lobby" class="lobby view active">
-      <div class="eyebrow">01 &nbsp; / &nbsp; CLASSIC GAME</div>
-      <h1>Three in a row.<br><em>Across the room.</em></h1>
-      <p class="intro">A beautifully simple game for two. Create a private room, share the code, and play together in real time.</p>
+      <div class="eyebrow">01 &nbsp; / &nbsp; CLASSIC GAMES</div>
+      <h1>Timeless games.<br><em>Across the room.</em></h1>
+      <p class="intro">Choose a classic, create a private room, and share the code to play together in real time.</p>
 
       <div class="lobby-card">
+        <div class="game-picker">
+          <label>CHOOSE A GAME</label>
+          <div role="group" aria-label="Game selection">
+            <button type="button" class="active" data-game="tic-tac-toe"><i class="game-icon" aria-hidden="true"></i><span>3 x 3</span><b>Tic-Tac-Toe</b></button>
+            <button type="button" data-game="connect-four"><i class="game-icon" aria-hidden="true"></i><span>7 x 6</span><b>Four in a Row</b></button>
+            <button type="button" data-game="gomoku"><i class="game-icon" aria-hidden="true"></i><span>15 x 15</span><b>Gomoku</b></button>
+            <button type="button" data-game="battleship"><i class="game-icon" aria-hidden="true"></i><span>10 x 10</span><b>Battleship</b></button>
+            <button type="button" data-game="checkers"><i class="game-icon" aria-hidden="true"></i><span>8 x 8</span><b>Checkers</b></button>
+            <button type="button" data-game="chess"><i class="game-icon" aria-hidden="true"></i><span>8 x 8</span><b>Chess</b></button>
+          </div>
+        </div>
         <label for="player-name">YOUR NAME</label>
         <input id="player-name" maxlength="18" autocomplete="nickname" placeholder="What should we call you?">
         <button id="create-btn" class="btn primary">Create a room <span>↗</span></button>
@@ -54,7 +65,7 @@
 
       <div class="game-layout">
         <aside class="game-info">
-          <div class="eyebrow">ROUND <span id="round-number">1</span></div>
+          <div class="eyebrow"><span id="game-label">TIC-TAC-TOE</span> &nbsp; / &nbsp; ROUND <span id="round-number">1</span></div>
           <h2 id="status-heading">Waiting for<br><em>your opponent.</em></h2>
           <p id="status-detail">Share your room code to invite a friend.</p>
 
@@ -73,7 +84,16 @@
         </aside>
 
         <div class="board-wrap">
+          <div id="target-label" class="board-label hidden">ENEMY WATERS</div>
           <div id="board" class="board" role="grid" aria-label="Tic-Tac-Toe board"></div>
+          <section id="fleet-panel" class="fleet-panel hidden" aria-label="Your fleet">
+            <div class="fleet-panel-head">
+              <div><small>DEFEND</small><strong>Your fleet</strong></div>
+              <span id="fleet-count">5 ships afloat</span>
+            </div>
+            <div id="own-board" class="own-board" role="grid" aria-label="Your fleet board"></div>
+            <div id="fleet-status" class="fleet-status"></div>
+          </section>
           <button id="rematch-btn" class="btn primary rematch hidden">Play another round <span>↻</span></button>
         </div>
       </div>
@@ -81,6 +101,6 @@
   </main>
 
   <div id="toast" class="toast" role="status"></div>
-  <script src="/app.js?v=3"></script>
+  <script src="/app.js?v=14"></script>
 </body>
 </html>
