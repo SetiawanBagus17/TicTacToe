@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#12100e">
+  <title>Gridline — Real-time Tic-Tac-Toe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="grain"></div>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="Gridline home">
+      <span class="brand-mark"><i></i><i></i><i></i><i></i></span>
+      <span>GRIDLINE</span>
+    </a>
+    <div class="live-pill"><span></span> REAL-TIME</div>
+  </header>
+
+  <main>
+    <section id="lobby" class="lobby view active">
+      <div class="eyebrow">01 &nbsp; / &nbsp; CLASSIC GAME</div>
+      <h1>Three in a row.<br><em>Across the room.</em></h1>
+      <p class="intro">A beautifully simple game for two. Create a private room, share the code, and play together in real time.</p>
+
+      <div class="lobby-card">
+        <label for="player-name">YOUR NAME</label>
+        <input id="player-name" maxlength="18" autocomplete="nickname" placeholder="What should we call you?">
+        <button id="create-btn" class="btn primary">Create a room <span>↗</span></button>
+        <div class="divider"><span>or join a friend</span></div>
+        <div class="join-row">
+          <input id="room-code" maxlength="5" autocomplete="off" placeholder="ROOM CODE" aria-label="Room code">
+          <button id="join-btn" class="btn secondary">Join game</button>
+        </div>
+      </div>
+      <p class="footnote">No account. No downloads. Just a room code.</p>
+    </section>
+
+    <section id="game" class="game view">
+      <div class="game-topbar">
+        <button id="leave-btn" class="text-btn">← Leave room</button>
+        <div class="room-chip">ROOM <strong id="display-code">—</strong><button id="copy-btn" title="Copy room code" aria-label="Copy room code">▣</button></div>
+      </div>
+
+      <div class="game-layout">
+        <aside class="game-info">
+          <div class="eyebrow">ROUND <span id="round-number">1</span></div>
+          <h2 id="status-heading">Waiting for<br><em>your opponent.</em></h2>
+          <p id="status-detail">Share your room code to invite a friend.</p>
+
+          <div class="players">
+            <div id="player-x" class="player-card x active">
+              <span class="symbol">×</span>
+              <div><small>PLAYER X</small><strong>Waiting…</strong></div>
+              <span class="score">0</span>
+            </div>
+            <div id="player-o" class="player-card o">
+              <span class="symbol">○</span>
+              <div><small>PLAYER O</small><strong>Waiting…</strong></div>
+              <span class="score">0</span>
+            </div>
+          </div>
+        </aside>
+
+        <div class="board-wrap">
+          <div id="board" class="board" role="grid" aria-label="Tic-Tac-Toe board"></div>
+          <button id="rematch-btn" class="btn primary rematch hidden">Play another round <span>↻</span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

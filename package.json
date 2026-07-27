@@ -1,0 +1,12 @@
+{
+  "name": "realtime-tic-tac-toe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A real-time two-player Tic-Tac-Toe game",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
